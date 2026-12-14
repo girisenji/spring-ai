@@ -130,6 +130,56 @@ class MethodToolCallbackProviderTests {
 		assertInstanceOf(MethodToolCallback.class, toolCallbacks[0]);
 	}
 
+	@Test
+	void whenDefaultConverterProvidedThenItIsUsedForToolsWithoutExplicitConverter() {
+		ToolCallResultConverter injected = (result, type) -> "injected:" + result;
+
+		ToolCallback[] callbacks = MethodToolCallbackProvider.builder()
+			.toolObjects(new ConverterToolObject())
+			.toolCallResultConverter(injected)
+			.build()
+			.getToolCallbacks();
+
+		assertThat(callbackByName(callbacks, "plainTool").call("{}")).isEqualTo("injected:plain");
+	}
+
+	@Test
+	void whenToolDeclaresExplicitConverterThenItWinsOverProvidedDefault() {
+		ToolCallResultConverter injected = (result, type) -> "injected:" + result;
+
+		ToolCallback[] callbacks = MethodToolCallbackProvider.builder()
+			.toolObjects(new ConverterToolObject())
+			.toolCallResultConverter(injected)
+			.build()
+			.getToolCallbacks();
+
+		assertThat(callbackByName(callbacks, "customTool").call("{}")).isEqualTo("explicit:custom");
+	}
+
+	@Test
+	void whenNoDefaultConverterProvidedThenLibraryDefaultIsUsed() {
+		ToolCallback[] callbacks = MethodToolCallbackProvider.builder()
+			.toolObjects(new ConverterToolObject())
+			.build()
+			.getToolCallbacks();
+
+		assertThat(callbackByName(callbacks, "plainTool").call("{}")).isEqualTo("\"plain\"");
+	}
+
+	@Test
+	void whenDefaultConverterIsNullThenThrow() {
+		assertThatThrownBy(() -> MethodToolCallbackProvider.builder().toolCallResultConverter(null))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("toolCallResultConverter cannot be null");
+	}
+
+	private static ToolCallback callbackByName(ToolCallback[] callbacks, String name) {
+		return java.util.Arrays.stream(callbacks)
+			.filter(c -> c.getToolDefinition().name().equals(name))
+			.findFirst()
+			.orElseThrow();
+	}
+
 	abstract class TestObjectClass<T> {
 
 		public abstract String test(T input);
@@ -256,6 +306,29 @@ class MethodToolCallbackProviderTests {
 		@EnhanceTool
 		public Function<String, String> functionTool() {
 			return input -> "Function result: " + input;
+		}
+
+	}
+
+	public static class ExplicitConverter implements ToolCallResultConverter {
+
+		@Override
+		public String convert(Object result, java.lang.reflect.Type returnType) {
+			return "explicit:" + result;
+		}
+
+	}
+
+	static class ConverterToolObject {
+
+		@Tool
+		public String plainTool() {
+			return "plain";
+		}
+
+		@Tool(resultConverter = ExplicitConverter.class)
+		public String customTool() {
+			return "custom";
 		}
 
 	}

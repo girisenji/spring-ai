@@ -197,6 +197,24 @@ The default `DefaultToolCallResultConverter` uses Jackson to serialize the resul
 Configure a custom converter on the `@Tool` annotation (`resultConverter`), or with `toolCallResultConverter(...)` on the `MethodToolCallback` and `FunctionToolCallback` builders.
 The default converter returns `"Done"` for a `void` method, and a JSON object with the Base64-encoded PNG for a `RenderedImage`.
 
+`DefaultToolCallResultConverter` accepts a `JsonMapper` (or `JsonHelper`), so you can control the serialization, for example date formats.
+With Spring Boot, `ToolCallingAutoConfiguration` registers a `ToolCallResultConverter` bean backed by the `JsonMapper` bean of your application context.
+Define your own `ToolCallResultConverter` bean to replace it.
+To apply a converter to every `@Tool` method of a provider, inject it into the provider builder with `toolCallResultConverter(...)`:
+
+[source,java]
+----
+@Bean
+ToolCallbackProvider weatherTools(WeatherTools tools, ToolCallResultConverter converter) {
+    return MethodToolCallbackProvider.builder()
+        .toolObjects(tools)
+        .toolCallResultConverter(converter)
+        .build();
+}
+----
+
+A `resultConverter` declared on a `@Tool` annotation always takes precedence over the provider-level converter.
+
 [[method-tool-limitations]]
 === Method Tool Limitations
 

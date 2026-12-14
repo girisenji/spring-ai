@@ -27,12 +27,14 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.util.JsonHelper;
 import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * Unit tests for {@link DefaultToolCallResultConverter}.
@@ -44,6 +46,24 @@ class DefaultToolCallResultConverterTests {
 	private static final JsonHelper jsonHelper = new JsonHelper();
 
 	private final DefaultToolCallResultConverter converter = new DefaultToolCallResultConverter();
+
+	@Test
+	void convertUsesCustomJsonMapper() {
+		JsonMapper mapper = JsonMapper.builder()
+			.changeDefaultPropertyInclusion(
+					i -> i.withValueInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL))
+			.build();
+		var custom = new DefaultToolCallResultConverter(mapper);
+		var bean = new Pojo("a", null);
+		assertThat(custom.convert(bean, Pojo.class)).isEqualTo("{\"name\":\"a\"}");
+		assertThat(this.converter.convert(bean, Pojo.class)).isEqualTo("{\"name\":\"a\",\"value\":null}");
+	}
+
+	@Test
+	void constructorRejectsNullJsonMapper() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new DefaultToolCallResultConverter((JsonMapper) null));
+		assertThatIllegalArgumentException().isThrownBy(() -> new DefaultToolCallResultConverter((JsonHelper) null));
+	}
 
 	@Test
 	void convertWithNullReturnTypeShouldReturn() {
@@ -178,6 +198,9 @@ class DefaultToolCallResultConverterTests {
 			return this.value;
 		}
 
+	}
+
+	record Pojo(String name, String value) {
 	}
 
 }

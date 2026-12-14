@@ -26,6 +26,7 @@ import io.modelcontextprotocol.modern.McpSchema.Implementation;
 import io.modelcontextprotocol.modern.client.McpClient;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -50,7 +51,9 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.DefaultToolCallResultConverter;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
+import org.springframework.ai.tool.execution.ToolCallResultConverter;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.function.FunctionToolCallback;
@@ -82,6 +85,32 @@ import static org.mockito.Mockito.when;
  * @author Yanming Zhou
  */
 class ToolCallingAutoConfigurationTests {
+
+	@Test
+	void toolCallResultConverterUsesContextJsonMapper() {
+		new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(ToolCallingAutoConfiguration.class))
+			.withBean(JsonMapper.class, () -> JsonMapper.builder().build())
+			.run(context -> {
+				ToolCallResultConverter converter = context.getBean(ToolCallResultConverter.class);
+				assertThat(converter).isInstanceOf(DefaultToolCallResultConverter.class);
+				assertThat(converter.convert(java.util.Map.of("k", "v"), java.util.Map.class))
+					.isEqualTo("{\"k\":\"v\"}");
+			});
+	}
+
+	@Test
+	void toolCallResultConverterDefaultsWithoutJsonMapper() {
+		new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(ToolCallingAutoConfiguration.class))
+			.run(context -> assertThat(context).hasSingleBean(DefaultToolCallResultConverter.class));
+	}
+
+	@Test
+	void toolCallResultConverterBacksOffForUserBean() {
+		ToolCallResultConverter custom = (result, type) -> "custom";
+		new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(ToolCallingAutoConfiguration.class))
+			.withBean(ToolCallResultConverter.class, () -> custom)
+			.run(context -> assertThat(context.getBean(ToolCallResultConverter.class)).isSameAs(custom));
+	}
 
 	@Test
 	void beansAreCreated() {

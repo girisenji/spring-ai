@@ -29,10 +29,12 @@ import java.util.stream.Stream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.execution.ToolCallResultConverter;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.ai.tool.support.ToolDefinitions;
 import org.springframework.ai.tool.support.ToolUtils;
@@ -56,11 +58,15 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 
 	private final List<Object> toolObjects;
 
-	private MethodToolCallbackProvider(List<Object> toolObjects) {
+	private final @Nullable ToolCallResultConverter defaultToolCallResultConverter;
+
+	private MethodToolCallbackProvider(List<Object> toolObjects,
+			@Nullable ToolCallResultConverter defaultToolCallResultConverter) {
 		Assert.notNull(toolObjects, "toolObjects cannot be null");
 		Assert.noNullElements(toolObjects, "toolObjects cannot contain null elements");
 		assertToolAnnotatedMethodsPresent(toolObjects);
 		this.toolObjects = toolObjects;
+		this.defaultToolCallResultConverter = defaultToolCallResultConverter;
 		validateToolCallbacks(getToolCallbacks());
 	}
 
@@ -96,7 +102,8 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 					.toolMetadata(ToolMetadata.from(toolMethod))
 					.toolMethod(toolMethod)
 					.toolObject(toolObject)
-					.toolCallResultConverter(ToolUtils.getToolCallResultConverter(toolMethod))
+					.toolCallResultConverter(
+							ToolUtils.getToolCallResultConverter(toolMethod, this.defaultToolCallResultConverter))
 					.build())
 				.toArray(ToolCallback[]::new))
 			.flatMap(Stream::of)
@@ -144,6 +151,8 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 
 		private List<Object> toolObjects = new ArrayList<>();
 
+		private @Nullable ToolCallResultConverter toolCallResultConverter;
+
 		private Builder() {
 		}
 
@@ -153,8 +162,23 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 			return this;
 		}
 
+		/**
+		 * Set the converter applied to the results of all tool methods that do not
+		 * declare a custom {@link Tool#resultConverter()}. This allows a converter
+		 * managed by the application, for example one backed by a Spring-configured
+		 * {@code JsonMapper}, to be injected instead of the library default.
+		 * @param toolCallResultConverter the converter to use by default
+		 * @return this builder
+		 * @since 2.1.0
+		 */
+		public Builder toolCallResultConverter(ToolCallResultConverter toolCallResultConverter) {
+			Assert.notNull(toolCallResultConverter, "toolCallResultConverter cannot be null");
+			this.toolCallResultConverter = toolCallResultConverter;
+			return this;
+		}
+
 		public MethodToolCallbackProvider build() {
-			return new MethodToolCallbackProvider(this.toolObjects);
+			return new MethodToolCallbackProvider(this.toolObjects, this.toolCallResultConverter);
 		}
 
 	}

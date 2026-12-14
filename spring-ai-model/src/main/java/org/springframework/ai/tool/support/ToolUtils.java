@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.annotation.Tool;
@@ -103,12 +104,28 @@ public final class ToolUtils {
 	}
 
 	public static ToolCallResultConverter getToolCallResultConverter(Method method) {
+		return getToolCallResultConverter(method, null);
+	}
+
+	/**
+	 * Resolve the {@link ToolCallResultConverter} for a {@link Tool}-annotated method. A
+	 * converter explicitly declared via {@link Tool#resultConverter()} always wins. If
+	 * the annotation is absent or keeps the default converter, the given
+	 * {@code defaultConverter} is used, falling back to a new
+	 * {@link DefaultToolCallResultConverter} when it is {@code null}.
+	 * @param method the tool method
+	 * @param defaultConverter the converter to use when none is declared explicitly
+	 * @return the resolved converter
+	 * @since 2.1.0
+	 */
+	public static ToolCallResultConverter getToolCallResultConverter(Method method,
+			@Nullable ToolCallResultConverter defaultConverter) {
 		Assert.notNull(method, "method cannot be null");
 		var tool = AnnotatedElementUtils.findMergedAnnotation(method, Tool.class);
-		if (tool == null) {
-			return new DefaultToolCallResultConverter();
+		var type = (tool != null) ? tool.resultConverter() : DefaultToolCallResultConverter.class;
+		if (type == DefaultToolCallResultConverter.class) {
+			return (defaultConverter != null) ? defaultConverter : new DefaultToolCallResultConverter();
 		}
-		var type = tool.resultConverter();
 		try {
 			return type.getDeclaredConstructor().newInstance();
 		}
